@@ -1,0 +1,41 @@
+image: node:14-alpine
+
+stages:
+  - build
+  - test
+  - deploy
+
+build:
+  stage: build
+  script:
+    - npm install -g yarn
+    - yarn install
+    - yarn build
+  when: always
+  only: 
+    - master
+    - develop
+    - uat
+    - staging
+
+deploy-dev:
+  stage: deploy
+  image:  alpine:latest
+  script:
+    - echo "Preparing ssh-agent"
+    - apk add --no-cache openssh-client
+    - which ssh-agent || (apk add --no-cache openssh-client)
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add - > /dev/null
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - touch ~/.ssh/known_hosts
+    - ssh-keyscan -H your.server.com >> ~/.ssh/known_hosts
+    - chmod 644 ~/.ssh/known_hosts
+    - echo "Finished setting up ssh-agent"
+    - ssh -o StrictHostKeyChecking=no ubuntu@${DEPLOY_SERVER} 'bash -s' < ./scripts/deploy-dev.sh
+  only:
+    - master
+  needs:
+    - build
+  when: on_success
